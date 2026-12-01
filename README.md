@@ -1,0 +1,169 @@
+# words_collector
+
+从 Obsidian 日记的 `## 単語` 小节中收集日语、英语单词，统计出现次数，输出 CSV 或 SQLite。
+
+只提取**单词本身**，不保存释义，方便后续交给本地 LLM 统一生成解释。
+
+## 环境准备
+
+项目使用 [uv](https://docs.astral.sh/uv/) 管理 Python 版本、虚拟环境、依赖和打包，`pyproject.toml`、`.python-version`、`uv.lock` 都已提交到仓库。
+
+```bash
+# 安装 uv（已安装可跳过）
+brew install uv
+
+# 按 .python-version 准备解释器并创建 .venv、安装本项目（可编辑模式）
+uv sync
+```
+
+运行代码只依赖标准库；`uv sync` 还会把项目本身装进 `.venv`，从而提供 `words-collector` 命令。
+
+## 快速开始
+
+```bash
+# 默认读取 ~/Documents/minds/diary，输出当前目录的 words.csv
+uv run words-collector
+
+# 也可以直接运行脚本，效果相同
+uv run python collect_words.py
+
+# 指定目录
+uv run words-collector /Users/fanwu/Documents/minds
+
+# 同时输出 SQLite
+uv run words-collector --sqlite words.db
+
+# 额外按语言拆分文件：words_ja.csv / words_en.csv
+uv run words-collector --split-by-lang
+```
+
+无需第三方依赖，Python 3.10+ 即可；具体版本由 `.python-version` 指定（当前为 3.13），uv 缺少时会自动下载。
+
+## 输出格式
+
+CSV（UTF-8-SIG，Excel 直接打开不乱码）：
+
+```csv
+word,lang,reading,num,first_seen,last_seen
+戻る,ja,もどる,4,2026-10-23,2026-11-21
+アンケート,ja,,3,2026-10-27,2026-11-09
+cliffhanger,en,,2,2026-10-23,2026-11-09
+抱く,ja,だく,2,2026-01-21,2026-10-12
+抱く,ja,いだく,1,2026-10-12,2026-10-12
+stand out,en,,1,2026-10-24,2026-10-24
+```
+
+| 列 | 说明 |
+| --- | --- |
+| `word` | 单词/短语 |
+| `lang` | `ja` 或 `en` |
+| `reading` | 日语注音（来自「かな」），没有则为空；英语为空 |
+| `num` | 出现次数（每出现在一个词条中计 1 次） |
+| `first_seen` | 最早出现的日记日期 |
+| `last_seen` | 最晚出现的日记日期 |
+
+SQLite 表名 `words`，字段相同，`PRIMARY KEY (lang, word, reading)`：
+
+```sql
+SELECT * FROM words ORDER BY num DESC;
+```
+
+同一个汉字词如果有多个读音（例如 `抱く「だく」` 和 `抱く「いだく」`），会按读音保留为两条，避免错误合并。只有一个读音时，带读音和不带读音的记录会合并成一条。
+
+## 提取规则
+
+只处理标题为 `単語` 的 Markdown 小节，`## 単語`、`### 単語`、`##  単語` 都可以。
+小节在遇到同级或更高级标题时结束。
+
+对每个顶层列表项：
+
+1. 去掉项目符号、Markdown 粗体/反引号/链接。
+2. 只取第一个分隔符之前的部分，分隔符包括 `:`、`：`、`;`、`；`、`=`、全角空格。
+3. 去掉注音和附注（注音会单独记录到 `reading` 列）：
+   - `返す「かえす」他動詞・五段` → `返す`（reading=`かえす`）
+   - `維持「いじ」：NSURU` → `維持`（reading=`いじ`）
+   - `cuisine(kwɪˈziːn): ...` → `cuisine`
+   - `揚げ物「あげもの」deep-fried food` → `揚げ物`
+4. 拆分并列词条：
+   - `screw / nail` → `screw`、`nail`
+   - `答え・答える` → `答え`、`答える`
+5. 过滤句子（默认开启）：
+   - 含 `。！？.!?` 的条目视为句子丢弃；
+   - 日语超过 12 个字符、英语超过 5 个词视为句子丢弃；
+   - 反引号包起来的例句（如 `` `長い会議に付き合う` ``）丢弃。
+6. 默认只收集顶层条目，子列表里的相关词/例句不收集。
+7. 语言判断：
+   - 含平假名/片假名 → 日语；
+   - 纯汉字 → 默认按日语处理（少数粤语/中文词条可能混入，见下文）；
+   - 含拉丁字母且无 CJK → 英语。
+8. 去重时日语忽略空白，英语忽略大小写；展示时英语统一小写。日语按 `词形 + 读音` 去重，因此同形异音词不会被合并。
+
+## 常用参数
+
+```text
+directory               日记目录（默认 ~/Documents/minds/diary；传入 vault 根目录会自动进入 diary/）
+-o, --output FILE       CSV 输出路径（默认 words.csv）
+--sqlite DB             额外写 SQLite 数据库
+--split-by-lang         额外生成 words_ja.csv / words_en.csv
+--include-nested        同时收集子列表里的相关词（默认关闭）
+--keep-sentences        保留句子（默认丢弃），此时也保留句末标点
+--no-split-variants     不拆分 "screw / nail" 这类并列词条
+--max-en-words N        英语超过 N 个词视为句子（默认 5）
+--max-ja-chars N        日语超过 N 个字符视为句子（默认 12）
+--exclude-file FILE     排除列表，每行一个词，# 开头为注释
+```
+
+## 排除个别词
+
+如果某些词（例如混进来的粤语词条）不想保留，可以新建 `exclude.txt`：
+
+```text
+# 每行一个词
+點行
+學緊
+我啲
+```
+
+然后运行：
+
+```bash
+uv run words-collector --exclude-file exclude.txt
+```
+
+## 后续给 LLM 生成释义
+
+CSV 已经按 `num` 从高到低排序。可以把 `word,lang` 两列交给本地 LLM，生成 `definition` 后按 `word` 合并回去。例如：
+
+```bash
+uv run words-collector --split-by-lang
+# 然后把 words_ja.csv / words_en.csv 送入本地模型
+```
+
+## 测试
+
+```bash
+uv run python -m unittest -v
+```
+
+## 打包
+
+```bash
+# 构建 sdist 和 wheel 到 dist/（已在 .gitignore 中忽略）
+uv build
+
+# 查看产物
+ls dist/
+
+# 可选：把构建出的 wheel 安装成全局命令
+uv tool install dist/words_collector-0.1.0-py3-none-any.whl
+```
+
+## 项目结构
+
+```text
+pyproject.toml          uv / 打包配置，声明 words-collector 命令
+.python-version         uv 使用的 Python 版本
+uv.lock                 依赖锁定文件，建议提交
+collect_words.py        全部逻辑（标准库实现）
+test_collect_words.py   unittest 测试
+```
