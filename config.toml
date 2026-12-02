@@ -1,0 +1,46 @@
+# words-sentences 配置文件
+#
+# 查找顺序（找到第一个即使用）：
+#   1. 命令行 --config PATH
+#   2. 环境变量 WORDS_SENTENCES_CONFIG
+#   3. 当前工作目录下的 config.toml
+#   4. 本脚本所在目录的 config.toml
+#   5. ~/.config/words_collector/config.toml
+#
+# 没有任何配置文件时，使用程序内置的默认值（与下面的内容相同）。
+# 命令行参数（-m/--host/--temperature/--timeout）和环境变量
+# OLLAMA_MODEL / OLLAMA_HOST 的优先级高于本文件。
+
+[llm]
+# Ollama 服务地址，也可以写成 127.0.0.1:11434
+host = "http://127.0.0.1:11434"
+# 本地模型名，可先用 `ollama list` 查看，没下载就 `ollama pull <model>`
+model = "translategemma"
+# 采样温度，越高越发散
+temperature = 0.7
+# 请求超时（秒）
+timeout = 120.0
+
+# 提示词（prompt）模板。
+# 可用占位符：
+#   {word}  要造句的单词
+#   {count} 需要生成的例句数量
+#   {level} 难度提示（来自 --level；未指定时替换为空字符串，
+#           具体文案见下面的 [prompt.level]）
+# 模板里必须出现 {word} 和 {count}。
+[prompt]
+ja = """「{word}」という日本語の単語を使って、短く自然な日本語の例文を{count}個作ってください。{level}
+必要に応じて活用形に変えてかまいませんが、別の単語には置き換えないでください。
+単語を引用符や括弧で囲まないでください。説明や翻訳は書かないでください。
+例文だけを1行に1つ、番号を付けずに出力してください。"""
+
+en = """Write {count} short, natural English sentence(s), each using the word "{word}".{level}
+You may change the word's form (plural, tense, etc.) if needed, but do not replace it with a different word.
+Do not put the word in quotes, do not explain it, and do not add translations.
+Output only the sentences, one per line, without numbering."""
+
+# --level 不为空时，填充到上面模板的 {level} 位置。
+# 可用占位符：{level}
+[prompt.level]
+ja = "（{level} 程度の学習者に分かる語彙と文法で）"
+en = " Use vocabulary and grammar suitable for {level} learners."

@@ -3,7 +3,7 @@ name = "words-collector"
 version = "0.1.0"
 description = "从 Obsidian 日记的「単語」小节收集日语 / 英语单词，统计词频并输出 CSV 或 SQLite；也可调用本地 Ollama 生成例句"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "fanwu" }]
 keywords = ["obsidian", "vocabulary", "japanese", "english", "csv", "sqlite", "ollama", "example-sentences"]
@@ -27,12 +27,13 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["collect_words.py", "make_sentences.py"]
+only-include = ["collect_words.py", "make_sentences.py", "config.toml"]
 
 [tool.hatch.build.targets.sdist]
 include = [
     "collect_words.py",
     "make_sentences.py",
+    "config.toml",
     "test_collect_words.py",
     "test_make_sentences.py",
     "README.md",

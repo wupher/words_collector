@@ -38,7 +38,7 @@ uv run words-collector --sqlite words.db
 uv run words-collector --split-by-lang
 ```
 
-无需第三方依赖，Python 3.10+ 即可；具体版本由 `.python-version` 指定（当前为 3.13），uv 缺少时会自动下载。
+无需第三方依赖，Python 3.11+ 即可（读取 `config.toml` 需要标准库 `tomllib`）；具体版本由 `.python-version` 指定（当前为 3.13），uv 缺少时会自动下载。
 
 ## 输出格式
 
@@ -166,12 +166,58 @@ uv run words-sentences 戻る -n 3 --number
 uv run words-sentences "stand out" -n 2 --lang en --level "CEFR B1"
 uv run words-sentences 戻る -n 2 --lang ja --level "JLPT N3"
 
-# 换用别的本地模型
+# 临时换用别的本地模型
 uv run words-sentences 戻る -n 3 -m gemma4
 
 # 输出 JSON，方便脚本继续处理
 uv run words-sentences cliffhanger -n 2 --json
 ```
+
+### 配置文件 `config.toml`
+
+Ollama 地址、模型名、采样参数和提示词都放在 `config.toml` 里，可以随时修改，不用改代码：
+
+```toml
+[llm]
+host = "http://127.0.0.1:11434"
+model = "translategemma"
+temperature = 0.7
+timeout = 120.0
+
+[prompt]
+ja = """「{word}」という日本語の単語を使って、短く自然な日本語の例文を{count}個作ってください。{level}
+例文だけを1行に1つ、番号を付けずに出力してください。"""
+
+en = """Write {count} short, natural English sentence(s), each using the word "{word}".{level}
+Output only the sentences, one per line, without numbering."""
+
+[prompt.level]
+ja = "（{level} 程度の学習者に分かる語彙と文法で）"
+en = " Use vocabulary and grammar suitable for {level} learners."
+```
+
+提示词模板支持三个占位符：
+
+| 占位符 | 含义 |
+| --- | --- |
+| `{word}` | 要造句的单词（必填） |
+| `{count}` | 需要生成的例句数量（必填） |
+| `{level}` | `--level` 的内容；未指定时为空字符串，具体文案由 `[prompt.level]` 决定 |
+
+只写想改的部分即可，其余项沿用内置默认值（`config.toml` 里已给出完整示例）。
+配置项写错名字、模板缺少 `{word}`/`{count}`、TOML 语法错误时，程序会给出明确提示。
+
+配置文件查找顺序：
+
+1. `--config FILE`
+2. 环境变量 `WORDS_SENTENCES_CONFIG`
+3. 当前目录下的 `config.toml`
+4. 脚本所在目录的 `config.toml`
+5. `~/.config/words_collector/config.toml`（或 `$XDG_CONFIG_HOME/words_collector/config.toml`）
+
+都没有时使用程序内置的默认值（等同仓库里的 `config.toml`）。
+
+参数优先级：**命令行 > 环境变量（`OLLAMA_MODEL` / `OLLAMA_HOST`）> `config.toml` > 内置默认值**。
 
 输出默认每行一个例句，方便直接粘贴到日记里（`--number` 可加编号）：
 
@@ -200,18 +246,19 @@ uv run words-sentences cliffhanger -n 2 --json
 ```text
 word                    要造句的英语或日语单词/短语
 -n, --count N           生成几个例句（默认 1）
--m, --model NAME        Ollama 模型（默认 translategemma）
+--config FILE           指定配置文件（默认自动查找 config.toml）
+-m, --model NAME        Ollama 模型（默认取 config.toml）
 --lang auto|en|ja       例句语言（默认 auto，根据单词判断）
---host URL              Ollama 地址（默认 http://127.0.0.1:11434）
---temperature F         采样温度（默认 0.7）
+--host URL              Ollama 地址（默认取 config.toml）
+--temperature F         采样温度（默认取 config.toml）
 --seed N                随机种子，指定后可复现结果
 --level LEVEL           难度提示，如 beginner / JLPT N3 / CEFR B1
---timeout SEC           请求超时（默认 120 秒）
+--timeout SEC           请求超时（默认取 config.toml）
 --json                  输出 JSON
 --number                给例句加编号
 ```
 
-也可以直接用环境变量设置默认模型和地址：`OLLAMA_MODEL`、`OLLAMA_HOST`。
+也可以直接用环境变量设置默认模型和地址：`OLLAMA_MODEL`、`OLLAMA_HOST`（优先于 `config.toml`）。
 
 如果 `words-sentences` 命令还没生效（例如修改 `pyproject.toml` 后尚未重新同步环境），可以直接运行脚本：
 
@@ -244,6 +291,7 @@ uv tool install dist/words_collector-0.1.0-py3-none-any.whl
 pyproject.toml          uv / 打包配置，声明 words-collector / words-sentences 命令
 .python-version         uv 使用的 Python 版本
 uv.lock                 依赖锁定文件，建议提交
+config.toml             Ollama 地址、模型名、采样参数和提示词模板
 collect_words.py        单词收集逻辑（标准库实现）
 make_sentences.py       调用 Ollama 生成例句（标准库 urllib 实现）
 test_collect_words.py   单词收集的 unittest 测试
