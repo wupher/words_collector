@@ -1,8 +1,9 @@
 # words_collector
 
 从 Obsidian 日记的 `## 単語` 小节中收集日语、英语单词，统计出现次数，输出 CSV 或 SQLite。
+另外提供 `words-sentences` 命令，可以调用本地 Ollama 模型为一个单词生成一个或多个例句。
 
-只提取**单词本身**，不保存释义，方便后续交给本地 LLM 统一生成解释。
+只提取**单词本身**，不保存释义，方便后续交给本地 LLM 统一生成解释或例句。
 
 ## 环境准备
 
@@ -139,6 +140,85 @@ uv run words-collector --split-by-lang
 # 然后把 words_ja.csv / words_en.csv 送入本地模型
 ```
 
+需要**例句**时可以直接用下面的 `words-sentences` 命令。
+
+## 用本地 LLM 生成例句
+
+`words-sentences` 通过 Ollama 的 HTTP API 调用本地模型，默认模型是 `translategemma`。
+先确认 Ollama 正在运行，并已下载模型：
+
+```bash
+ollama serve            # 如果还没作为后台服务运行
+ollama pull translategemma
+```
+
+然后传入一个英语或日语单词即可，程序会自动判断语言：
+
+```bash
+# 生成 1 个例句
+uv run words-sentences cliffhanger
+uv run words-sentences 戻る
+
+# 指定数量，并加上编号
+uv run words-sentences 戻る -n 3 --number
+
+# 指定语言（自动判断失败时），以及例句难度提示
+uv run words-sentences "stand out" -n 2 --lang en --level "CEFR B1"
+uv run words-sentences 戻る -n 2 --lang ja --level "JLPT N3"
+
+# 换用别的本地模型
+uv run words-sentences 戻る -n 3 -m gemma4
+
+# 输出 JSON，方便脚本继续处理
+uv run words-sentences cliffhanger -n 2 --json
+```
+
+输出默认每行一个例句，方便直接粘贴到日记里（`--number` 可加编号）：
+
+```text
+迷ったときは、まず戻ることを検討しましょう。
+以前のバージョンに戻したい場合は、戻るボタンをクリックしてください。
+計画通りに進まない場合は、戻ることも可能です。
+```
+
+`--json` 会输出：
+
+```json
+{
+  "word": "cliffhanger",
+  "lang": "en",
+  "model": "translategemma",
+  "sentences": [
+    "The movie ended on a dramatic cliffhanger.",
+    "She hates it when a show ends with a cliffhanger."
+  ]
+}
+```
+
+常用参数：
+
+```text
+word                    要造句的英语或日语单词/短语
+-n, --count N           生成几个例句（默认 1）
+-m, --model NAME        Ollama 模型（默认 translategemma）
+--lang auto|en|ja       例句语言（默认 auto，根据单词判断）
+--host URL              Ollama 地址（默认 http://127.0.0.1:11434）
+--temperature F         采样温度（默认 0.7）
+--seed N                随机种子，指定后可复现结果
+--level LEVEL           难度提示，如 beginner / JLPT N3 / CEFR B1
+--timeout SEC           请求超时（默认 120 秒）
+--json                  输出 JSON
+--number                给例句加编号
+```
+
+也可以直接用环境变量设置默认模型和地址：`OLLAMA_MODEL`、`OLLAMA_HOST`。
+
+如果 `words-sentences` 命令还没生效（例如修改 `pyproject.toml` 后尚未重新同步环境），可以直接运行脚本：
+
+```bash
+uv run python make_sentences.py 戻る -n 3
+```
+
 ## 测试
 
 ```bash
@@ -161,9 +241,11 @@ uv tool install dist/words_collector-0.1.0-py3-none-any.whl
 ## 项目结构
 
 ```text
-pyproject.toml          uv / 打包配置，声明 words-collector 命令
+pyproject.toml          uv / 打包配置，声明 words-collector / words-sentences 命令
 .python-version         uv 使用的 Python 版本
 uv.lock                 依赖锁定文件，建议提交
-collect_words.py        全部逻辑（标准库实现）
-test_collect_words.py   unittest 测试
+collect_words.py        单词收集逻辑（标准库实现）
+make_sentences.py       调用 Ollama 生成例句（标准库 urllib 实现）
+test_collect_words.py   单词收集的 unittest 测试
+test_make_sentences.py  例句生成的 unittest 测试（用假 transport，不依赖 Ollama）
 ```
