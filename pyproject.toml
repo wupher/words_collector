@@ -18,6 +18,7 @@ dependencies = []
 [project.scripts]
 words-collector = "collect_words:main"
 words-sentences = "make_sentences:main"
+words-random = "random_word:main"
 
 [dependency-groups]
 dev = []
@@ -27,12 +28,13 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["collect_words.py", "make_sentences.py", "config.toml"]
+only-include = ["collect_words.py", "make_sentences.py", "random_word.py", "config.toml"]
 
 [tool.hatch.build.targets.sdist]
 include = [
     "collect_words.py",
     "make_sentences.py",
+    "random_word.py",
     "config.toml",
     "test_collect_words.py",
     "test_make_sentences.py",

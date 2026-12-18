@@ -36,6 +36,10 @@ uv run words-collector --sqlite words.db
 
 # 额外按语言拆分文件：words_ja.csv / words_en.csv
 uv run words-collector --split-by-lang
+
+# 从当前目录的 words.csv 等概率抽取一个词条，也可指定分语言词库
+uv run words-random
+uv run words-random words_ja.csv
 ```
 
 无需第三方依赖，Python 3.11+ 即可（读取 `config.toml` 需要标准库 `tomllib`）；具体版本由 `.python-version` 指定（当前为 3.13），uv 缺少时会自动下载。
